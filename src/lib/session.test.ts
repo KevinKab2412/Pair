@@ -4,7 +4,6 @@ import { NoteSession, type Transport } from "./session.svelte";
 import { accept, headless, markdownOf } from "$lib/editor/note";
 import { suggestionGroups } from "$lib/editor/extensions";
 import type { Note, Thread } from "$lib/api";
-import { noteSelectionContext } from "$lib/review-guide";
 
 const MD = "# N\n\n## Think\n\nSum prices recursively.\n\n## Build\n\nUse a loop.\n";
 
@@ -59,46 +58,54 @@ test("an answer streams under its passage, then joins its thread", async () => {
   expect(threads[0].messages).toEqual([{ author: "kevin", text: "why?" }, { author: "agent", text: "Constant stack." }]);
 });
 
-test("a riddle that comes back empty leaves no empty thread behind", async () => {
+test("a nudge request that comes back empty leaves no empty thread behind", async () => {
   const r = rig();
   ed = r.ed;
   let threads: Thread[] = [thread("t1")];
   (r.s as any).onThreads = (f: (t: Thread[]) => Thread[]) => (threads = f(threads));
-  await r.s.ask("riddle", { threadId: "t1", selection: loop });
+  await r.s.ask("ask", { threadId: "t1", selection: loop });
   await r.s.onRecord({ type: "pair_started" });
   await r.s.onRecord({ type: "pair_settled" });
   expect(threads).toEqual([]);
 });
 
-test("a sidebar question shares the task queue and returns its answer to the sidebar", async () => {
+test("stage suggestions can move a writing note to Build but not Review", async () => {
   const r = rig();
   ed = r.ed;
-  await r.s.ask("ask", { request: "Why a loop?", threadId: "t1", selection: loop });
-  await r.s.onRecord({ type: "pair_started" });
-  const results: string[] = [];
-  const context = noteSelectionContext("N", "Selected text", "Use a loop", "Build: Use a loop.");
-  await r.s.askSidebar(context, "What is the plan?", (text) => results.push(text));
-  expect(r.sent[1]).toMatch(/^<pair mode="guide"\/>/);
-  expect(r.sent[1]).toContain("<selected_note_context_json>");
-  await r.s.onRecord({ type: "pair_settled" });
-  expect(results).toEqual([]);
-  await r.s.onRecord({ type: "pair_started" });
-  await r.s.onRecord({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Use a loop." } });
-  expect(r.s.sidebarOutput).toBe("Use a loop.");
-  await r.s.onRecord({ type: "pair_settled" });
-  expect(results).toEqual(["Use a loop."]);
-  expect(r.s.loose).toEqual([]);
+  await r.s.onRecord(ui("s1", "stage", { stage: "build", why: "The plan is ready." }));
+  await r.s.onRecord(ui("s2", "stage", { stage: "review", why: "The build is ready." }));
+  expect(r.s.stageSuggestion).toEqual({ stage: "build", why: "The plan is ready." });
+  expect(r.responses).toEqual([
+    ["s1", { decision: "accept" }],
+    ["s2", { decision: "decline", reason: "Choose Think, Plan, or Build." }],
+  ]);
 });
 
-test("stopping a queued sidebar question clears it without writing a reply to the note", async () => {
+test("restarting a nudge request keeps its original prompt and thread", async () => {
   const r = rig();
   ed = r.ed;
-  const context = noteSelectionContext("N", "Selected text", "Use a loop", "Build: Use a loop.");
-  const outcomes: (string | undefined)[] = [];
-  await r.s.askSidebar(context, "What is the plan?", (_text, error) => outcomes.push(error));
-  await r.s.stop();
-  expect(outcomes).toEqual(["Stopped."]);
-  expect(r.s.loose).toEqual([]);
+  let threads: Thread[] = [thread("t1")];
+  (r.s as any).onThreads = (f: (t: Thread[]) => Thread[]) => (threads = f(threads));
+  await r.s.ask("ask", { threadId: "t1", selection: loop });
+  await r.s.onRecord({ type: "pair_started" });
+  await r.s.onRecord({ type: "pair_exited", code: 3, during_task: true });
+  await r.s.onRecord({ type: "pair_settled" });
+  expect(r.s.canRetry).toBe(true);
+  await r.s.retryLast();
+  expect(r.sent[1]).toBe(r.sent[0]);
+  await r.s.onRecord({ type: "pair_started" });
+  await r.s.onRecord({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "How does an empty basket behave?" } });
+  await r.s.onRecord({ type: "pair_settled" });
+  expect(threads[0].messages).toEqual([{ author: "agent", text: "How does an empty basket behave?" }]);
+});
+
+test("resuming an interrupted Ask after reopening keeps the prompt read-only", async () => {
+  const r = rig();
+  ed = r.ed;
+  await r.s.ask("ask", { request: "Why a loop?", selection: loop });
+  await r.s.resumeInterrupted(r.sent[0]);
+  expect(r.sent[1]).toBe(r.sent[0]);
+  expect(r.sent[1]).toMatch(/^<pair mode="thread"\/>/);
 });
 
 test("cards belong to the thread of the task that asked for them", async () => {

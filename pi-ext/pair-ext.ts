@@ -31,7 +31,8 @@ function currentStage(cwd: string): Stage {
   try {
     const sidecar = NOTES_DIR ? join(NOTES_DIR, `${NOTE}.pair.json`) : join(cwd, ".pair", "notes", `${NOTE}.pair.json`);
     const side = JSON.parse(readFileSync(sidecar, "utf8"));
-    return (["think", "plan", "build", "review"] as const).includes(side.stage) ? side.stage : "think";
+    if (side.stage === "review" && side.kind === "code_review") return "review";
+    return (["think", "plan", "build"] as const).includes(side.stage) ? side.stage : "think";
   } catch {
     return "think";
   }
@@ -199,10 +200,11 @@ export default function (pi: ExtensionAPI) {
     defineTool({
       name: "suggest_stage",
       label: "Stage suggestion",
-      description: "Suggest that Kevin move the note to another stage (think, plan, build, review). Only Kevin moves it.",
-      parameters: Type.Object({ stage: StringEnum(["think", "plan", "build", "review"] as const), why: Type.String() }),
+      description: "Suggest that Kevin move the note to another stage (think, plan, build). Only Kevin moves it.",
+      parameters: Type.Object({ stage: StringEnum(["think", "plan", "build"] as const), why: Type.String() }),
       async execute(toolCallId, params, _signal, _onUpdate, ctx) {
-        await ask(ctx, "stage", { toolCallId, ...params });
+        const answer = await ask(ctx, "stage", { toolCallId, ...params });
+        if (answer.decision !== "accept") throw new Error(declined(answer));
         return text("Suggestion shown to Kevin. Do not act as if the stage changed.");
       },
     }),

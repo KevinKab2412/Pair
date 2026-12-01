@@ -4,6 +4,7 @@
  */
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import type { Settings } from "$lib/api";
 
 const FOLDER = "/Users/demo/basket";
 let activeKey = `${FOLDER}::checkout-loop`;
@@ -60,6 +61,25 @@ const persist = () => {
   }
 };
 
+const SETTINGS_DISK = "pair-mock-settings";
+const settingsDefaults: Settings = {
+  thinks_with_you: false,
+  ask_requires_selection: false,
+  pace: "normal",
+  appearance: "system",
+  text_size: "m",
+  accent: "#d2553a",
+  pi_path: null,
+  default_model: "openai-codex/gpt-6-sol",
+};
+let settings = (() => {
+  try {
+    return { ...settingsDefaults, ...JSON.parse(sessionStorage.getItem(SETTINGS_DISK) ?? "{}") } as Settings;
+  } catch {
+    return settingsDefaults;
+  }
+})();
+
 let n = 0;
 const send = (record: Record<string, unknown>) => emit("agent-event", { key: activeKey, record });
 const say = async (text: string) => {
@@ -106,9 +126,9 @@ async function runAsk(message: string) {
         { title: "Cover the larger input", summary: "The test adds a large basket case to exercise the old stack-depth risk.", focus: "Does the test cover the failure size that motivated the change?", files: ["src/checkout/sum.test.ts"], suggestions: [] },
       ],
     }));
-  } else if (message.includes("riddle it")) {
+  } else if (message.includes("the single most useful nudge")) {
     await tool("read", { path: "src/checkout/sum.ts" });
-    await say("Which rounding: per line or on the total? The recursive version rounds per line.");
+    await say("Do the rounding rules apply to each price or only to the total?");
   } else if (message.includes("asked a question")) {
     await tool("read", { path: "src/checkout/sum.ts" });
     await say("sumPrices takes the first price, then asks itself for the sum of the rest. An empty list returns 0, and the totals add up on the way back.");
@@ -172,9 +192,12 @@ export function installMock() {
           activeKey = `${FOLDER}::${a.name}`;
           persist();
           return structuredClone(note);
-        case "open_note":
+        case "open_note": {
           activeKey = `${FOLDER}::${a.name}`;
-          return structuredClone(note);
+          const opened = structuredClone(note);
+          if (opened.sidecar.kind === "note" && opened.sidecar.stage === "review") opened.sidecar.stage = "think";
+          return opened;
+        }
         case "save_note":
           Object.assign(note, a.note);
           persist();
@@ -188,7 +211,15 @@ export function installMock() {
           persist();
           return note.sidecar.title;
         case "get_settings":
-          return { thinks_with_you: false, pace: "normal", appearance: "system", text_size: "m", accent: "#d2553a", pi_path: null, default_model: "openai-codex/gpt-6-sol" };
+          return { ...settings };
+        case "set_settings":
+          settings = a.settings;
+          try {
+            sessionStorage.setItem(SETTINGS_DISK, JSON.stringify(settings));
+          } catch {
+            // Storage unavailable: settings live for this page only.
+          }
+          return null;
         case "pi_status":
           return { path: "/Users/demo/.local/bin/pi", version: "1.4.0", expected: "1.4.0", extension: "pair-ext.ts" };
         case "pi_models":

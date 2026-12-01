@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 pub struct Settings {
     /// Thinks-with-you starts on for new notes.
     pub thinks_with_you: bool,
+    pub ask_requires_selection: bool,
     /// "normal" (about 2 s pause) or "slow" (about 4 s).
     pub pace: String,
     /// "system", "light" or "dark".
@@ -27,6 +28,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             thinks_with_you: true,
+            ask_requires_selection: false,
             pace: "normal".into(),
             appearance: "system".into(),
             text_size: "m".into(),
@@ -81,7 +83,9 @@ mod tests {
         let s = read(&p);
         assert_eq!(s.pace, "slow");
         assert!(s.thinks_with_you);
+        assert!(!s.ask_requires_selection);
         let mut s2 = s.clone();
+        s2.ask_requires_selection = true;
         s2.pi_path = Some("/opt/pi".into());
         write(&p, &s2).unwrap();
         assert_eq!(read(&p), s2);

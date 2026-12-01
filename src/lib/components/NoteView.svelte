@@ -3,9 +3,9 @@
   import type { Readable } from "svelte/store";
   import { createEditor, EditorContent, type Editor } from "svelte-tiptap";
   import { listen } from "@tauri-apps/api/event";
-  import { agent, api, noteKey, noteLabel, type AgentEvent, type Checkpoint, type Note, type PiStatus, type Settings, type Stage, type Thread } from "$lib/api";
+  import { agent, api, noteKey, type AgentEvent, type Anchor, type Checkpoint, type Note, type PiStatus, type Settings, type Thread } from "$lib/api";
   import type { CodeReference } from "$lib/code-references";
-  import { STAGES } from "$lib/prompts";
+  import { STAGES, type WritingStage } from "$lib/prompts";
   import { NoteSession } from "$lib/session.svelte";
   import {
     accept,
@@ -14,10 +14,10 @@
     markdownOf,
     refreshQuotes,
     reject,
-    selectedText,
+    passageAnchor,
+    passageRange,
     setActiveThread,
     setThreads,
-    threadForSelection,
   } from "$lib/editor/note";
   import { suggestionGroups, widgetPlacements } from "$lib/editor/extensions";
   import { quoteAt, textIndex } from "$lib/editor/anchors";
@@ -27,8 +27,6 @@
   import type { AskKind } from "$lib/prompts";
   import { exportMarkdown, exportPdf } from "$lib/export";
   import { focusOnMount } from "$lib/focus";
-  import { noteSelectionContext } from "$lib/review-guide";
-  import SelectionChat from "./SelectionChat.svelte";
 
   let {
     folder,
@@ -63,11 +61,8 @@
   let suggestions = $state<Record<number, { ins: string; del: string }>>({});
   /** Threads whose passage is gone; they are listed at the end of the note. */
   let detachedIds = $state<string[]>([]);
-  let menu = $state<{ x: number; y: number; asking: boolean; question: string } | null>(null);
-  let chatOpen = $state(false);
-  let chatBusy = $state(false);
-  let chatError = $state<string | null>(null);
-  let chatDraft = $state("");
+  type Passage = { text: string; anchor: Anchor };
+  let menu = $state<{ x: number; y: number; ask?: { passage: Passage; question: string } } | null>(null);
   let models = $state<string[]>([]);
   let checkpoints = $state<Checkpoint[] | null>(null);
   // Per-note copies that start from the app settings and the restart check.
@@ -87,6 +82,7 @@
   const seen = new Set<string>();
 
   const ed = () => (editor ? $editor ?? null : null);
+  const canAsk = $derived($editor ? !!passageRange($editor, settings.ask_requires_selection) : false);
 
   const session = new NoteSession(
     {
@@ -218,6 +214,7 @@
   export function reloadFromDisk(fresh: Note, message = "The note changed on disk and was reloaded.") {
     const e = ed();
     if (!e || fresh.markdown === lastSaved || fresh.markdown === writing) return;
+    menu = null;
     // Pending suggestions go back in at their passages in the new text; the agent stays waiting.
     const pending = session.takeProposals();
     lastSaved = fresh.markdown;
@@ -246,107 +243,81 @@
 
   const detached = $derived(note.sidecar.threads.filter((t) => !t.resolved && detachedIds.includes(t.id)));
 
-  function selectionQuote(e: Editor) {
-    const { from, to } = e.state.selection;
-    const ix = textIndex(e.state.doc);
-    const s = ix.toOffset(from);
-    const t = ix.toOffset(to);
-    return { text: selectedText(e), quote: quoteAt(ix.text, s, t) };
-  }
-
-  /** After an action the menu stays closed until Kevin clicks or types again (agent edits move the selection). */
-  let menuSuppressed = false;
-
-  function onSelection() {
-    const e = ed();
-    if (!e) return;
-    const { from, to, empty } = e.state.selection;
-    if (empty || !selectedText(e).trim()) {
-      if (!menu?.asking) menu = null;
-      return;
-    }
-    if (menuSuppressed) return;
+  function menuPosition(e: Editor, from: number, to: number) {
     const start = e.view.coordsAtPos(from);
     const end = e.view.coordsAtPos(to);
     const box = scroller.getBoundingClientRect();
     const mid = (start.left + end.left) / 2 - box.left;
     const halfMenu = Math.min(230, box.width / 2);
-    menu = { x: Math.max(halfMenu, Math.min(mid, box.width - halfMenu)), y: start.top - box.top + scroller.scrollTop - 44, asking: false, question: "" };
+    return {
+      x: Math.max(halfMenu, Math.min(mid, box.width - halfMenu)),
+      y: scroller.scrollTop + Math.max(4, Math.min(start.top - box.top - 44, box.height - 48)),
+    };
   }
 
-  function openSelectionChat() {
+  // Agent updates can move the selection. Wait for the next editor gesture before reopening the menu.
+  let menuSuppressed = false;
+
+  function onSelection() {
     const e = ed();
-    if (!e || chatBusy) return;
-    const { text, quote } = selectionQuote(e);
-    if (!text.trim()) return;
-    const label = noteLabel({ name: note.name, title: note.sidecar.title });
-    note.sidecar.selection_chat = {
-      context: noteSelectionContext(label, "Highlighted note text", text, quote.prefix + quote.exact + quote.suffix),
-      messages: note.sidecar.selection_chat?.messages ?? [],
+    if (!e || menu?.ask || menuSuppressed) return;
+    const range = passageRange(e, true);
+    menu = range ? menuPosition(e, range.from, range.to) : null;
+  }
+
+  function openAsk(): boolean {
+    const e = ed();
+    if (!e || menu?.ask) return false;
+    const range = passageRange(e, settings.ask_requires_selection);
+    if (!range) return false;
+    menu = {
+      ...menuPosition(e, range.from, range.to),
+      ask: { passage: { text: range.text, anchor: passageAnchor(e, range.from, range.to) }, question: "" },
     };
+    return true;
+  }
+
+  function closeMenu() {
     menuSuppressed = true;
     menu = null;
-    window.getSelection()?.removeAllRanges();
-    chatError = null;
-    chatOpen = true;
-    void saveSidecar();
   }
 
-  async function sendSelectionQuestion() {
-    const question = chatDraft.trim();
-    const chat = note.sidecar.selection_chat;
-    if (!question || !chat || chatBusy || deleting) return;
-    if (!pi?.path) {
-      chatError = "Pair cannot find Pi. Set its path in Settings before starting a chat.";
-      return;
-    }
-
-    chat.messages.push({ id: crypto.randomUUID(), role: "user", text: question });
-    chatDraft = "";
-    chatBusy = true;
-    chatError = null;
+  async function sendPassage(kind: Extract<AskKind, "ask" | "visualize" | "doit">, passage: Passage, request?: string) {
+    const e = ed();
+    if (!e || deleting || !passage.anchor.quote.exact.trim()) return;
+    const thread: Thread = {
+      id: crypto.randomUUID(),
+      anchor: passage.anchor,
+      messages: request ? [{ author: "kevin", text: request }] : [],
+      resolved: false,
+      detached: false,
+    };
+    note.sidecar.threads = [...note.sidecar.threads, thread];
+    setThreads(e, note.sidecar.threads);
+    active = thread.id;
     await saveSidecar();
     if (deleting || disposed) return;
-    await session.askSidebar(chat.context, question, (text, error) => {
-      chatBusy = false;
-      if (deleting || disposed) return;
-      if (text) {
-        note.sidecar.selection_chat?.messages.push({ id: crypto.randomUUID(), role: "assistant", text });
-        void saveSidecar();
-      } else {
-        chatError = error ?? "Pair finished without a text reply. Try asking in a different way.";
-      }
-    });
+    await session.ask(kind, { request, threadId: thread.id, selection: { text: passage.text, quote: passage.anchor.quote } });
   }
 
-  /** A new thread on the current selection; pair's answer, status and cards appear in it. */
-  async function openThread(first: string | null): Promise<string | null> {
+  function submitAsk(event: SubmitEvent) {
+    event.preventDefault();
+    const ask = menu?.ask;
     const e = ed();
-    if (!e) return null;
-    const t = threadForSelection(e, crypto.randomUUID(), first ? { author: "kevin", text: first } : null);
-    if (!t) return null;
-    note.sidecar.threads = [...note.sidecar.threads, t];
-    setThreads(e, note.sidecar.threads);
-    active = t.id;
-    await saveSidecar();
-    return t.id;
+    if (!ask || !e) return;
+    closeMenu();
+    e.commands.focus();
+    if (settings.ask_requires_selection && !passageRange(e, true)) return;
+    void sendPassage("ask", ask.passage, ask.question.trim() || undefined);
   }
 
-  async function action(kind: "riddle" | "ask" | "visualize" | "doit") {
+  function actOnSelection(kind: "visualize" | "doit") {
     const e = ed();
-    if (!e || !menu) return;
-    const selection = selectionQuote(e);
-    menuSuppressed = kind !== "ask" || menu.asking;
-    if (kind === "ask" && !menu.asking) {
-      menu.asking = true;
-      return;
-    }
-    const q = kind === "ask" ? menu.question.trim() : "";
-    if (kind === "ask" && !q) return;
-    menu = null;
-    const threadId = await openThread(q || null);
-    if (!threadId) return;
-    await session.ask(kind as AskKind, { request: q || undefined, threadId, selection });
+    if (!e) return;
+    const range = passageRange(e, true);
+    if (!range) return;
+    closeMenu();
+    void sendPassage(kind, { text: range.text, anchor: passageAnchor(e, range.from, range.to) });
   }
 
   async function replyInThread(t: Thread, text: string) {
@@ -377,7 +348,7 @@
     if (!thinks || !pi?.path) return;
     pauseTimer = setTimeout(() => {
       const e = ed();
-      if (!e || session.running) return;
+      if (!e || session.running || menu?.ask) return;
       const from$ = e.state.selection.$from;
       const block = from$.parent;
       const text = block.textContent.trim();
@@ -404,7 +375,7 @@
     return false;
   }
 
-  async function setStage(stage: Stage) {
+  async function setStage(stage: WritingStage) {
     note.sidecar.stage = stage;
     session.stageSuggestion = null;
     await saveSidecar();
@@ -435,7 +406,12 @@
       ...editorOptions(note.markdown, {
         editorProps: {
           attributes: { class: "note-body", spellcheck: "true" },
-          handleKeyDown: (_view, event) => (event.key === "Enter" && ed() ? inlineAsk(ed()!) : false),
+          handleKeyDown: (_view, event) => {
+            const e = ed();
+            if (!e || event.key !== "Enter" || event.isComposing) return false;
+            if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) return openAsk();
+            return inlineAsk(e);
+          },
         },
         onCreate: ({ editor: e }) => {
           setThreads(e as Editor, note.sidecar.threads);
@@ -490,13 +466,16 @@
       void decideSuggestion(d.id, d.decision, d.reason);
     };
     page.addEventListener("pair-proposal", onProposal);
-    const unsuppress = () => (menuSuppressed = false);
+    const unsuppress = () => {
+      menuSuppressed = false;
+      if (menu?.ask) menu = null;
+    };
     column.addEventListener("pointerdown", unsuppress);
-    column.addEventListener("keydown", unsuppress);
+    column.addEventListener("keydown", unsuppress, true);
     return () => {
       page.removeEventListener("pair-proposal", onProposal);
       column.removeEventListener("pointerdown", unsuppress);
-      column.removeEventListener("keydown", unsuppress);
+      column.removeEventListener("keydown", unsuppress, true);
       column.removeEventListener("click", onClick);
       scroller.removeEventListener("mousedown", onBlankDown, true);
       void un.then((f) => f());
@@ -556,6 +535,10 @@
         {/each}
       </div>
       <div class="right">
+        {#if !settings.ask_requires_selection}
+          <button class="ask-pair" title="Ask about the current passage (⌘↵)" aria-keyshortcuts="Meta+Enter Control+Enter"
+            disabled={!canAsk} onmousedown={(e) => e.preventDefault()} onclick={openAsk}>Ask Pair</button>
+        {/if}
         {#if session.running || session.queued}<button class="quiet" onclick={() => session.stop()}>Stop</button>{/if}
         <select class="quiet" aria-label="Model" value={note.sidecar.model ?? ""} onchange={(e) => setModel(e.currentTarget.value)}>
           <option value="">{settings.default_model ?? "Pi default model"}</option>
@@ -563,7 +546,6 @@
         </select>
         <button class="quiet" onclick={openUndo}>Undo…</button>
         <button class="quiet" onclick={() => (exporting = true)}>Export</button>
-        {#if note.sidecar.selection_chat}<button class="quiet" onclick={() => (chatOpen = true)}>Ask Pair</button>{/if}
       </div>
     </header>
 
@@ -574,10 +556,8 @@
     {/if}
     {#if interruptedMsg}
       <p class="banner">The app closed while pair was working on this note.
-        {#if interruptedMsg.startsWith('<pair mode="guide"/>')}
-          <button class="btn" onclick={() => { chatOpen = true; interruptedMsg = null; }}>Open chat</button>
-        {:else}
-          <button class="btn" onclick={() => { session.ask("retry", { request: interruptedMsg! }); interruptedMsg = null; }}>Retry</button>
+        {#if !interruptedMsg.startsWith('<pair mode="guide"/>')}
+          <button class="btn" onclick={() => { session.resumeInterrupted(interruptedMsg!); interruptedMsg = null; }}>Retry</button>
         {/if}
         <button class="btn" onclick={() => (interruptedMsg = null)}>Dismiss</button>
       </p>
@@ -592,7 +572,7 @@
     {#if session.error}<p class="banner bad">{session.error} <button class="btn" onclick={() => (session.error = null)}>×</button></p>{/if}
     {#if session.stageSuggestion}
       <p class="banner">pair suggests moving to <strong>{session.stageSuggestion.stage}</strong>: {session.stageSuggestion.why}
-        <button class="btn ok" onclick={() => setStage(session.stageSuggestion!.stage as Stage)}>Move</button>
+        <button class="btn ok" onclick={() => setStage(session.stageSuggestion!.stage)}>Move</button>
         <button class="btn" onclick={() => (session.stageSuggestion = null)}>Not yet</button></p>
     {/if}
     {#if notice}<p class="banner">{notice} <button class="btn" onclick={() => (notice = null)}>×</button></p>{/if}
@@ -630,27 +610,26 @@
           </ol>
         </section>
       </div>
-      {#if menu}
-        <div class="menu" style={`left:${menu.x}px; top:${menu.y}px`} role="toolbar" aria-label="Ask pair about the selection">
-          {#if menu.asking}
-            <input use:focusOnMount placeholder="Ask about this…" bind:value={menu.question} onkeydown={(e) => (e.key === "Enter" ? action("ask") : e.key === "Escape" && (menu = null))} />
-            <button onclick={() => action("ask")}>Ask</button>
-          {:else}
-            <button onmousedown={(e) => e.preventDefault()} onclick={() => action("riddle")}>Riddle this</button>
-            <button onmousedown={(e) => e.preventDefault()} onclick={() => action("ask")}>Ask</button>
-            <button onmousedown={(e) => e.preventDefault()} onclick={openSelectionChat} disabled={chatBusy}>Ask in sidebar</button>
-            <button onmousedown={(e) => e.preventDefault()} onclick={() => action("visualize")}>Visualize</button>
-            <button onmousedown={(e) => e.preventDefault()} onclick={() => action("doit")}>Do it</button>
-          {/if}
+      {#if menu?.ask}
+        <form class="menu" style={`left:${menu.x}px; top:${menu.y}px`} aria-label="Ask Pair" onsubmit={submitAsk}>
+          <input use:focusOnMount aria-label="Question for Pair" placeholder="Ask a question…" bind:value={menu.ask.question}
+            onkeydown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              closeMenu();
+              ed()?.commands.focus();
+            }} />
+          <button type="submit">{menu.ask.question.trim() ? "Ask Pair" : "Get a nudge"}</button>
+        </form>
+      {:else if menu}
+        <div class="menu" style={`left:${menu.x}px; top:${menu.y}px`} role="toolbar" aria-label="Actions for highlighted text">
+          <button onmousedown={(e) => e.preventDefault()} onclick={openAsk}>Ask Pair</button>
+          <button onmousedown={(e) => e.preventDefault()} onclick={() => actOnSelection("visualize")}>Visualize</button>
+          <button onmousedown={(e) => e.preventDefault()} onclick={() => actOnSelection("doit")}>Do it</button>
         </div>
       {/if}
     </div>
   </div>
-
-  {#if chatOpen && note.sidecar.selection_chat}
-    <SelectionChat label="Note" context={note.sidecar.selection_chat.context} messages={note.sidecar.selection_chat.messages}
-      output={session.sidebarOutput} busy={chatBusy} error={chatError} bind:draft={chatDraft} onSend={sendSelectionQuestion} onClose={() => (chatOpen = false)} />
-  {/if}
 
   {#if exporting}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -698,6 +677,9 @@
   .status { color: var(--ink-faint); font-style: italic; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .quiet { color: var(--ink-faint); font-size: 13px; white-space: nowrap; }
   .quiet:hover { color: var(--ink); }
+  .ask-pair { padding: 4px 10px; border: 1px solid var(--rule); border-radius: 999px; white-space: nowrap; color: var(--ink); }
+  .ask-pair:hover:not(:disabled) { background: var(--sidebar); }
+  .ask-pair:disabled { opacity: 0.5; }
   .chev { font-size: 10px; }
   .stages { display: flex; align-items: center; gap: 6px; }
   .stages button { color: var(--ink-faint); }

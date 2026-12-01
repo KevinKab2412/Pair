@@ -11,6 +11,7 @@
   <div class="sheet" role="dialog" aria-label="Settings">
     <h3>Settings</h3>
     <label><input type="checkbox" bind:checked={draft.thinks_with_you} /> Thinks with you on for new notes</label>
+    <label><input type="checkbox" bind:checked={draft.ask_requires_selection} /> Require highlighted text for Ask Pair</label>
     <label>Reading pace
       <select bind:value={draft.pace}><option value="normal">Normal (about 2 s pause)</option><option value="slow">Slow (about 4 s)</option></select></label>
     <label>Appearance

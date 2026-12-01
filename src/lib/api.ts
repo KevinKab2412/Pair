@@ -173,6 +173,7 @@ export interface FileText { path: string; text: string; truncated: boolean; bina
 export interface PiStatus { path: string | null; version: string | null; expected: string; extension: string }
 export interface Settings {
   thinks_with_you: boolean;
+  ask_requires_selection: boolean;
   pace: "normal" | "slow";
   appearance: "system" | "light" | "dark";
   text_size: "s" | "m" | "l";

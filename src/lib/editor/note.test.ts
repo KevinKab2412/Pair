@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { accept, headless, liveAnchors, markdownOf, proposalAnchors, proposeBlock, proposeEdit, refreshQuotes, reject, restoreProposal, setThreads, threadForQuote } from "./note";
-import { quoteAt, resolveQuote } from "./anchors";
+import { accept, headless, liveAnchors, markdownOf, passageAnchor, passageRange, proposalAnchors, proposeBlock, proposeEdit, refreshQuotes, reject, restoreProposal, setThreads, threadForQuote } from "./note";
+import { quoteAt, resolveQuote, textIndex } from "./anchors";
 import { suggestionGroups, widgetPlacements } from "./extensions";
 import type { Proposal, Thread } from "$lib/api";
 
@@ -35,6 +35,33 @@ describe("markdown round trip", () => {
     expect(md).toContain("```pair-reply\nA loop keeps memory flat.\n```");
     expect(md).toContain("## Plan");
     expect(ed.state.doc.content.content.some((n) => n.type.name === "pairDiagram")).toBe(true);
+  });
+});
+
+describe("Ask Pair passages", () => {
+  test("uses the current list paragraph at the caret and prefers an explicit range", () => {
+    ed = headless("# Basket\n\n- Sum the prices.\n- Keep the rounding rules.\n");
+    const index = textIndex(ed.state.doc);
+    const offset = index.text.indexOf("rounding");
+    const from = index.toPos(offset);
+    ed.commands.setTextSelection(from);
+
+    const block = passageRange(ed, false)!;
+    expect(block.text).toBe("Keep the rounding rules.");
+    expect(passageAnchor(ed, block.from, block.to).quote.exact).toBe(block.text);
+    expect(passageRange(ed, true)).toBeNull();
+
+    ed.commands.setTextSelection({ from, to: index.toPos(offset + "rounding".length) });
+    for (const requireSelection of [false, true]) {
+      const selected = passageRange(ed, requireSelection)!;
+      expect(selected.text).toBe("rounding");
+      expect(passageAnchor(ed, selected.from, selected.to)).toMatchObject({ pos: offset, quote: { exact: "rounding" } });
+    }
+  });
+
+  test("does not send an empty paragraph", () => {
+    ed = headless("");
+    expect(passageRange(ed, false)).toBeNull();
   });
 });
 

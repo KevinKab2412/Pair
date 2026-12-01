@@ -565,6 +565,9 @@ fn parse_sidecar(json: &str) -> io::Result<Sidecar> {
             format!("this note was saved by a newer pair (sidecar v{}); update pair to open it", sidecar.v),
         ));
     }
+    if sidecar.kind == NoteKind::Note && sidecar.stage == Stage::Review {
+        sidecar.stage = Stage::Think;
+    }
     sidecar.v = SIDECAR_VERSION;
     Ok(sidecar)
 }
@@ -785,6 +788,19 @@ mod tests {
         let err = read(d.path(), "new").unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(err.to_string().contains("newer pair"), "{err}");
+    }
+
+    #[test]
+    fn writing_notes_saved_in_review_reopen_in_think() {
+        let d = tmp();
+        let mut note = create(d.path(), "old").unwrap();
+        note.sidecar.stage = Stage::Review;
+        note.sidecar.tell = "Keep diffs small.".into();
+        save(d.path(), &note).unwrap();
+
+        let reopened = read(d.path(), "old").unwrap();
+        note.sidecar.stage = Stage::Think;
+        assert_eq!(reopened, note);
     }
 
     #[test]

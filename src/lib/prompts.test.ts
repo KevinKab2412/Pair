@@ -4,14 +4,13 @@ import { readHeader } from "$pi/policy";
 
 test("thread-only asks are marked so the extension blocks changes", () => {
   expect(modeOf("passive")).toBe("thread");
-  expect(modeOf("riddle")).toBe("thread");
   expect(modeOf("ask")).toBe("thread");
   expect(modeOf("doit")).toBe("act");
   expect(modeOf("inline")).toBe("act");
 });
 
 test("the prompt carries header, stage, Tell line, note and selection, and the extension can read it", () => {
-  const p = buildPrompt({ kind: "riddle", stage: "plan", tell: "be terse", note: "# N\n\nbody", noteName: "n", selection: "body" });
+  const p = buildPrompt({ kind: "ask", stage: "plan", tell: "be terse", note: "# N\n\nbody", noteName: "n", selection: "body" });
   const { mode, text } = readHeader(p);
   expect(mode).toBe("thread");
   expect(text).toContain("Stage: PLAN");
@@ -37,7 +36,7 @@ test("pair is told it can read the project, what is in it and which file is open
 });
 
 test("every reply follows the voice rules", () => {
-  for (const kind of ["passive", "riddle", "ask", "visualize", "doit", "inline"] as const) {
+  for (const kind of ["passive", "ask", "visualize", "doit", "inline"] as const) {
     const p = buildPrompt({ kind, stage: "build", tell: "", note: "", noteName: "n" });
     expect(p).toContain("Ask at most one question per reply");
     expect(p).toContain("name the file and line you read");
@@ -45,23 +44,41 @@ test("every reply follows the voice rules", () => {
   }
 });
 
-test("in Think and Plan, questions get a guiding question before the answer", () => {
-  for (const stage of ["think", "plan"] as const) {
-    for (const kind of ["ask", "inline"] as const) {
-      const p = buildPrompt({ kind, stage, tell: "", note: "", noteName: "n", request: "why is this slow?" });
-      expect(p).toContain("Question first");
-      expect(p).not.toContain("Answer directly");
-    }
+test("Ask Pair answers a typed question directly in every stage", () => {
+  for (const stage of ["think", "plan", "build", "review"] as const) {
+    const p = buildPrompt({ kind: "ask", stage, tell: "", note: "", noteName: "n", request: "  why is this slow?  " });
+    const { mode, text } = readHeader(p);
+    expect(mode).toBe("thread");
+    expect(text).toContain("Answer directly");
+    expect(text).toContain("<request>\nwhy is this slow?\n</request>");
+    expect(text).not.toContain("Question first");
+    expect(text).not.toContain("the single most useful nudge");
   }
 });
 
-test("in Build and Review, and for actions, pair answers directly", () => {
-  for (const stage of ["build", "review"] as const) {
-    const p = buildPrompt({ kind: "ask", stage, tell: "", note: "", noteName: "n", request: "why?" });
-    expect(p).toContain("Answer directly");
-    expect(p).not.toContain("Question first");
+test("Ask Pair gives a nudge when submitted with only a passage", () => {
+  const p = buildPrompt({ kind: "ask", stage: "build", tell: "", note: "", noteName: "n", selection: "Use a loop.", request: "  " });
+  const { mode, text } = readHeader(p);
+  expect(mode).toBe("thread");
+  expect(text).toContain("the single most useful nudge");
+  expect(text).toContain("<selection>\nUse a loop.\n</selection>");
+  expect(text).not.toContain("<request>");
+  expect(text).not.toContain("Answer directly");
+});
+
+test("inline requests keep their stage-specific guidance", () => {
+  for (const stage of ["think", "plan"] as const) {
+    const p = buildPrompt({ kind: "inline", stage, tell: "", note: "", noteName: "n", request: "why is this slow?" });
+    expect(p).toContain("Question first");
+    expect(p).not.toContain("Answer directly");
   }
-  for (const kind of ["doit", "visualize", "riddle", "passive"] as const) {
+  const p = buildPrompt({ kind: "inline", stage: "build", tell: "", note: "", noteName: "n", request: "why is this slow?" });
+  expect(p).toContain("Answer directly");
+  expect(p).not.toContain("Question first");
+});
+
+test("action and passive prompts keep their own instructions", () => {
+  for (const kind of ["doit", "visualize", "passive"] as const) {
     const p = buildPrompt({ kind, stage: "think", tell: "", note: "", noteName: "n" });
     expect(p).not.toContain("Question first");
     expect(p).not.toContain("Answer directly");

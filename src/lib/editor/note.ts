@@ -44,7 +44,7 @@ export function extensions(host: WidgetHost | null = null) {
     PairReply,
     ThreadAnchors,
     PassageWidgets.configure({ host }),
-    Placeholder.configure({ placeholder: "Start writing. Select anything to ask pair, or type @pair on a line." }),
+    Placeholder.configure({ placeholder: "Start writing, or type @pair on a line." }),
   ];
 }
 
@@ -240,21 +240,21 @@ export function refreshQuotes(editor: Editor, threads: Thread[]): Thread[] {
   });
 }
 
-/** A new thread on the current selection (or a given range). */
-export function threadForSelection(editor: Editor, id: string, firstMessage: { author: string; text: string } | null): Thread | null {
-  const { from, to } = editor.state.selection;
-  if (to <= from) return null;
+/** The highlighted text, or the text block at the caret when highlighting is optional. */
+export function passageRange(editor: Editor, requireSelection: boolean) {
+  const { doc, selection } = editor.state;
+  const { empty, $from } = selection;
+  if (empty && (requireSelection || !$from.parent.isTextblock)) return null;
+  const from = empty ? $from.start() : selection.from;
+  const to = empty ? $from.end() : selection.to;
+  const text = doc.textBetween(from, to, "\n");
+  return text.trim() ? { from, to, text } : null;
+}
+
+export function passageAnchor(editor: Editor, from: number, to: number): Anchor {
   const ix = textIndex(editor.state.doc);
-  const s = ix.toOffset(from);
-  const e = ix.toOffset(to);
-  if (e <= s) return null;
-  return {
-    id,
-    anchor: { quote: quoteAt(ix.text, s, e), pos: s },
-    messages: firstMessage ? [firstMessage] : [],
-    resolved: false,
-    detached: false,
-  };
+  const pos = ix.toOffset(from);
+  return { quote: quoteAt(ix.text, pos, ix.toOffset(to)), pos };
 }
 
 /** Builds a thread from a quote the agent sent; null when the passage is not in the note. */
@@ -263,9 +263,4 @@ export function threadForQuote(editor: Editor, id: string, quote: TextQuote, tex
   const at = resolveQuote(ix.text, { exact: quote.exact, prefix: quote.prefix ?? "", suffix: quote.suffix ?? "" });
   if (at === null) return null;
   return { id, anchor: { quote: quoteAt(ix.text, at, at + quote.exact.length), pos: at }, messages: [{ author: "agent", text }], resolved: false, detached: false };
-}
-
-export function selectedText(editor: Editor): string {
-  const { from, to } = editor.state.selection;
-  return editor.state.doc.textBetween(from, to, "\n");
 }

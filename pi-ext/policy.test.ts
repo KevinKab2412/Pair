@@ -49,7 +49,7 @@ describe("commands", () => {
   });
 });
 
-describe("thread mode (Thinks-with-you, Riddle, Ask)", () => {
+describe("thread mode (Thinks with you, Ask Pair)", () => {
   test("allows only reads and threads", () => {
     expect(d("add_thread", { quote: "x", text: "y" }, "build", "thread")).toEqual({ action: "pass" });
     for (const t of ["edit", "bash", "suggest_note_edit", "add_diagram"]) {
