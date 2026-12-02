@@ -25,6 +25,8 @@
     "@tiptap/markdown": "3",
     "@tiptap/pm": "3",
     "@tiptap/starter-kit": "3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "highlight.js": "^11.12.0",
     "mermaid": "11",
     "svelte-tiptap": "3"

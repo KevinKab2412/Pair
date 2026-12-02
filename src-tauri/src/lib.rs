@@ -7,6 +7,8 @@ mod note_titles;
 mod notes;
 mod review;
 mod settings;
+#[cfg(unix)]
+mod terminal;
 mod worktrees;
 
 use index::{index_path, AppIndex};
@@ -106,15 +108,20 @@ async fn open_folder_window(app: AppHandle, state: State<'_, AppState>, folder: 
         encoded
     });
     let title = root.file_name().and_then(|name| name.to_str()).unwrap_or("Project");
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::App(format!("?folder={query}").into()))
+    #[cfg(unix)]
+    app.state::<terminal::Terminals>().register(label.clone(), root.clone())?;
+    let result = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("?folder={query}").into()))
         .title(format!("pair — {title}"))
         .inner_size(1280.0, 820.0)
         .min_inner_size(900.0, 600.0)
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .build()
-        .map_err(err)?;
-    Ok(())
+        .build();
+    #[cfg(unix)]
+    if result.is_err() {
+        app.state::<terminal::Terminals>().close_window(&label);
+    }
+    result.map(|_| ()).map_err(err)
 }
 
 #[tauri::command]
@@ -276,11 +283,18 @@ fn touch(app: &AppHandle, folder: &str, name: &str) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     agent_cmds::adopt_shell_path();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
-        .manage(agent_cmds::AgentState::new())
+        .manage(agent_cmds::AgentState::new());
+    #[cfg(unix)]
+    let builder = builder.manage(terminal::Terminals::default()).on_window_event(|window, event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            window.state::<terminal::Terminals>().close_window(window.label());
+        }
+    });
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             load_index,
             add_folder,
@@ -313,9 +327,25 @@ pub fn run() {
             checkpoints::checkpoint_restore,
             files::list_files,
             files::read_file,
+            #[cfg(unix)]
+            terminal::terminal_open,
+            #[cfg(unix)]
+            terminal::terminal_write,
+            #[cfg(unix)]
+            terminal::terminal_resize,
+            #[cfg(unix)]
+            terminal::terminal_ack,
+            #[cfg(unix)]
+            terminal::terminal_close,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+    app.run(|_app, _event| {
+        #[cfg(unix)]
+        if matches!(_event, tauri::RunEvent::Exit) {
+            _app.state::<terminal::Terminals>().close_all();
+        }
+    });
 }
 
 #[cfg(test)]

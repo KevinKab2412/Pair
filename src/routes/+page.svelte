@@ -1,15 +1,17 @@
 <script lang="ts">
   import "../app.css";
   import { onMount, tick } from "svelte";
+  import { isTauri } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { ask, open } from "@tauri-apps/plugin-dialog";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import Launcher from "$lib/components/Launcher.svelte";
   import NoteView from "$lib/components/NoteView.svelte";
   import SettingsSheet from "$lib/components/SettingsSheet.svelte";
   import FilePane from "$lib/components/FilePane.svelte";
   import ReviewView from "$lib/components/ReviewView.svelte";
+  import TerminalPanel from "$lib/components/TerminalPanel.svelte";
   import type { CodeReference } from "$lib/code-references";
   import { agent, api, automaticallyNamed, noteKey, noteLabel, settingsApi, type Note, type NoteKind, type NoteSummary, type PiStatus, type Settings } from "$lib/api";
 
@@ -34,6 +36,10 @@
   let filePane = $state<{ path: string; reference?: CodeReference } | null>(null);
   const openFile = $derived(filePane?.path ?? null);
   let fileTick = $state(0);
+  let desktop = $state(false);
+  let terminalPanel = $state<TerminalPanel>();
+  let terminalOpen = $state(false);
+  let terminalRunning = $state<string | null>(null);
   let navigationRequest = 0;
   let pendingNavigation: { folder: string; name: string; request: number } | null = null;
   const titling = new Set<string>();
@@ -232,8 +238,44 @@
     pi = await agent.status().catch(() => pi);
   }
 
+  function terminalShortcut(event: KeyboardEvent) {
+    if (!terminalPanel || event.code !== "Backquote" || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (!event.repeat) terminalPanel.toggle();
+  }
+
+  function focusTerminalButton() {
+    void tick().then(() => document.getElementById("terminal-toggle")?.focus());
+  }
+
   onMount(() => {
+    desktop = isTauri();
     boot().catch((e) => { error = String(e); booted = true; });
+    window.addEventListener("keydown", terminalShortcut, true);
+    let confirmingClose = false;
+    const unclose = desktop && getCurrentWindow().label.startsWith("project-")
+      ? getCurrentWindow().onCloseRequested(async (event) => {
+          if (!terminalPanel?.hasLiveSessions()) return;
+          if (confirmingClose) {
+            event.preventDefault();
+            return;
+          }
+          confirmingClose = true;
+          try {
+            const close = await ask("Closing this window will end its terminal sessions and stop their running commands.", {
+              title: "Close project window?",
+              okLabel: "Close Window",
+              cancelLabel: "Keep Open",
+            });
+            if (!close) event.preventDefault();
+          } catch (failure) {
+            event.preventDefault();
+            error = String(failure);
+          } finally {
+            confirmingClose = false;
+          }
+        }).catch((failure) => { error = String(failure); })
+      : null;
     const un = listen<{ folder: string; name: string }>("note-changed", async ({ payload }) => {
       if (payload.folder !== projectFolder) return;
       await refresh(payload.folder).catch(() => {});
@@ -242,7 +284,11 @@
         if (disk) view?.reloadFromDisk(disk);
       }
     });
-    return () => void un.then((f) => f());
+    return () => {
+      window.removeEventListener("keydown", terminalShortcut, true);
+      void un.then((f) => f());
+      void unclose?.then((f) => f?.());
+    };
   });
 </script>
 
@@ -269,6 +315,8 @@
       onNew={(f, kind) => newNote(f, kind).catch((e) => (error = String(e)))}
       onSettings={() => (showSettings = true)}
       settingsOpen={showSettings}
+      onShowTerminal={desktop && !terminalOpen ? () => terminalPanel?.toggle() : undefined}
+      {terminalRunning}
       {files}
       {openFile}
       onOpenFile={(path) => (filePane = { path })} />
@@ -302,6 +350,16 @@
           <p class="muted">Pick a note or start a new one.</p>
         </div>
       {/if}
+      {#if desktop}
+        {#key projectFolder}
+          <TerminalPanel
+            folder={projectFolder}
+            bind:this={terminalPanel}
+            bind:open={terminalOpen}
+            bind:running={terminalRunning}
+            onHide={focusTerminalButton} />
+        {/key}
+      {/if}
     </main>
   </div>
   <dialog class="folder-launcher" aria-label="Open new folder" bind:this={folderLauncher}
@@ -325,7 +383,7 @@
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .split { flex: 1; display: flex; min-height: 0; }
   .bar { height: 44px; flex: none; border-bottom: 1px solid var(--rule); }
-  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 12px; }
+  .empty { flex: 1; display: grid; min-height: 0; place-content: center; text-align: center; gap: 12px; }
   .error { margin: 8px 20px; padding: 8px 12px; border-radius: 6px; background: var(--bad-soft); color: var(--bad); }
   .folder-launcher { width: min(520px, calc(100vw - 36px)); max-height: calc(100vh - 36px); padding: 0; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 18px 55px #0005; }
   .folder-launcher::backdrop { background: #0005; }

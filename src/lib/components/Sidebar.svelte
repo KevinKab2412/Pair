@@ -12,6 +12,8 @@
     onNew,
     onSettings,
     settingsOpen = false,
+    onShowTerminal,
+    terminalRunning = null,
     files = [],
     openFile = null,
     onOpenFile = () => {},
@@ -25,6 +27,8 @@
     onNew: (folder: string, kind: NoteKind) => void;
     onSettings: () => void;
     settingsOpen?: boolean;
+    onShowTerminal?: () => void;
+    terminalRunning?: string | null;
     files?: string[];
     openFile?: string | null;
     onOpenFile?: (path: string) => void;
@@ -94,6 +98,19 @@
     {/if}
   </div>
   <div class="footer">
+    {#if onShowTerminal}
+      <button id="terminal-toggle" class="terminal-toggle" aria-controls="terminal-panel"
+        aria-keyshortcuts="Control+Backquote" onclick={onShowTerminal}>
+        <span class="terminal-icon" aria-hidden="true">&gt;_</span>
+        <span class="terminal-copy">
+          <strong>Terminal</strong>
+          {#if terminalRunning}
+            <small class="terminal-status" title={terminalRunning}><span aria-hidden="true"></span>{terminalRunning}</small>
+          {/if}
+        </span>
+        <kbd aria-hidden="true">⌃&#96;</kbd>
+      </button>
+    {/if}
     <button class="settings" class:active={settingsOpen} onclick={onSettings}>
       <span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 13.5 1.3 1-1.3 2.3-1.6-.5a7.8 7.8 0 0 1-1.5.9l-.3 1.7h-2.7l-.4-1.7a7.8 7.8 0 0 1-1.6-.9l-1.5.5-1.4-2.3 1.3-1a7 7 0 0 1 0-1.8l-1.3-1 1.4-2.3 1.5.5a7.8 7.8 0 0 1 1.6-.9l.4-1.7H16l.3 1.7a7.8 7.8 0 0 1 1.5.9l1.6-.5 1.3 2.3-1.3 1a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1)"/></svg></span>
       <span>Settings</span>
@@ -140,6 +157,14 @@
   .root-path summary:hover { color: var(--ink); }
   .root-path code { display: block; padding: 0 7px 7px; color: var(--ink-soft); font-size: 10px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
   .footer { flex: none; margin-top: 8px; padding-top: 9px; border-top: 1px solid var(--rule); }
+  .terminal-toggle { display: flex; align-items: center; width: 100%; min-height: 43px; padding: 6px 8px; gap: 8px; margin-bottom: 3px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); text-align: left; }
+  .terminal-toggle:hover { border-color: var(--ink-faint); }
+  .terminal-icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--sidebar); font: 12px var(--mono); }
+  .terminal-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .terminal-copy strong { font-size: 13px; font-weight: 650; }
+  .terminal-status { display: block; color: var(--ink-soft); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .terminal-status span { display: inline-block; width: 6px; height: 6px; vertical-align: 1px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
+  kbd { flex: none; padding: 2px 5px; border: 1px solid var(--rule); border-radius: 4px; color: var(--ink-soft); font: 11px var(--mono); }
   .settings { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 9px; padding: 5px 7px; border: 1px solid transparent; border-radius: 8px; text-align: left; color: var(--ink-soft); font-size: 12px; }
   .settings:hover, .settings:focus-visible, .settings.active { border-color: var(--rule); background: var(--surface); color: var(--ink); }
   .settings-icon { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 6px; background: var(--surface); color: var(--ink-faint); }
