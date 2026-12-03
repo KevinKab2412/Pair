@@ -85,7 +85,7 @@
         </div>
         <label for="worktree-branch">Branch name</label>
         <div class="branch-input">
-          <input id="worktree-branch" type="text" placeholder="feature/my-change" bind:value={branch} disabled={preparing} spellcheck={false} />
+          <input id="worktree-branch" type="text" placeholder="feature/my-change" bind:value={branch} disabled={preparing} spellcheck={false} autocorrect="off" />
           <button type="submit" class="branch-button" disabled={!worktreeRoot || !branch.trim() || preparing || choosing}>Open branch</button>
         </div>
         {#if preparing}<p class="branch-status" role="status">Preparing the worktree and dependencies…</p>{/if}
@@ -99,7 +99,7 @@
       <div class="recent-heading"><h2>Recent directories</h2><span>{filtered.length}</span></div>
       <div class="search">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-        <input type="search" bind:value={query} placeholder="Find a directory" aria-label="Find a recent directory" />
+        <input type="search" spellcheck={false} autocorrect="off" bind:value={query} placeholder="Find a directory" aria-label="Find a recent directory" />
         {#if query}<button class="clear" aria-label="Clear search" onclick={() => (query = "")}>×</button>{/if}
       </div>
       <ul class="recent-list">

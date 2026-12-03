@@ -45,7 +45,7 @@
 
   {#if card.kind === "command"}
     {#if card.status === "pending"}
-      <textarea class="cmd" rows={Math.min(6, command.split("\n").length)} bind:value={command} aria-label="Command (you can edit it before it runs)"></textarea>
+      <textarea class="cmd" spellcheck={false} {...{ autocorrect: "off" }} rows={Math.min(6, command.split("\n").length)} bind:value={command} aria-label="Command (you can edit it before it runs)"></textarea>
     {:else}
       <pre class="cmd">{command}</pre>
     {/if}

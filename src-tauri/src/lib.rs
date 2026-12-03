@@ -280,8 +280,27 @@ fn touch(app: &AppHandle, folder: &str, name: &str) -> Result<(), String> {
     ix.save(&path).map_err(err)
 }
 
+#[cfg(target_os = "macos")]
+fn register_spelling_defaults() {
+    use objc2_foundation::{NSDictionary, NSNumber, NSUserDefaults, ns_string};
+
+    // WebKit reads these defaults when it first initializes its shared text checker.
+    let defaults = NSDictionary::<_>::from_slices(
+        &[
+            ns_string!("WebContinuousSpellCheckingEnabled"),
+            ns_string!("WebAutomaticSpellingCorrectionEnabled"),
+        ],
+        &[&NSNumber::new_bool(true), &NSNumber::new_bool(false)],
+    );
+    // SAFETY: The dictionary contains NSString keys and property-list boolean values.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    register_spelling_defaults();
+
     agent_cmds::adopt_shell_path();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())

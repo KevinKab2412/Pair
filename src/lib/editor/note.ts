@@ -32,9 +32,14 @@ import {
 
 export function extensions(host: WidgetHost | null = null) {
   return [
-    StarterKit.configure({ document: false, codeBlock: false, link: false }),
+    StarterKit.configure({
+      document: false,
+      codeBlock: false,
+      link: false,
+      code: { HTMLAttributes: { spellcheck: "false", autocorrect: "off" } },
+    }),
     PairDocument,
-    PairCodeBlock,
+    PairCodeBlock.configure({ HTMLAttributes: { spellcheck: "false", autocorrect: "off" } }),
     Markdown,
     Insertion,
     Deletion,
