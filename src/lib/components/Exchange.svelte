@@ -5,10 +5,10 @@
    * right now, and the approval cards its work produced. Text suggestions get a small bar instead.
    */
   import CardView from "./CardView.svelte";
+  import NoteReply from "./NoteReply.svelte";
   import ProposalBar from "$lib/editor/ProposalBar.svelte";
   import { visibleMessages, type ExchangeCtx } from "./exchange";
   import { focusOnMount } from "$lib/focus";
-  import { splitCodeReferences } from "$lib/code-references";
 
   /** Focus the reply box only when Kevin clicked Reply, not when the thread merely became active. */
   const focusIf = (el: HTMLElement, on: boolean) => {
@@ -30,7 +30,6 @@
   let draft = $state("");
   let replying = $state(false);
   const view = $derived(thread ? visibleMessages(thread.messages, open) : { shown: [], hidden: 0 });
-  const paras = (t: string) => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 
   function send() {
     const text = draft.trim();
@@ -57,14 +56,7 @@
             <div class="ink msg">
               <span class="dot"></span>
               <div>
-                {#each paras(m.text) as p}
-                  <p>{#each splitCodeReferences(p) as { text, reference }}{#if reference}<button
-                    type="button"
-                    class="code-reference"
-                    title={`Open ${text} beside the note`}
-                    onclick={(event) => { event.stopPropagation(); ctx.openReference(reference); }}
-                  >{text}</button>{:else}{text}{/if}{/each}</p>
-                {/each}
+                <NoteReply text={m.text} onOpenReference={ctx.openReference} />
               </div>
             </div>
           {:else}
@@ -77,7 +69,7 @@
         <div class="ink msg live">
           <span class="dot working"></span>
           <div>
-            {#if act.text.trim()}{#each paras(act.text) as p}<p>{p}</p>{/each}{/if}
+            {#if act.text.trim()}<NoteReply text={act.text} onOpenReference={ctx.openReference} />{/if}
             {#if act.status !== "writing"}<p class="status">{act.status}…</p>{/if}
           </div>
         </div>
@@ -127,14 +119,11 @@
   .body { min-width: 0; }
   .quote { margin: 0 0 4px; font-size: 13px; color: var(--ink-faint); font-style: italic; }
   .msg { margin: 0 0 8px; }
-  .ink { display: grid; grid-template-columns: 7px 1fr; column-gap: 12px; font-family: var(--serif); font-size: calc(var(--text-size) * 1.02); line-height: 1.5; color: var(--agent-ink); }
-  .ink p { margin: 0 0 6px; white-space: pre-wrap; }
-  .code-reference { max-width: 100%; padding: 0; font: .82em var(--mono); color: var(--ink); text-align: left; text-decoration: underline; text-decoration-color: var(--ink-faint); text-underline-offset: .18em; overflow-wrap: anywhere; }
-  .code-reference:hover { text-decoration-color: currentColor; background: var(--mark); }
+  .ink { display: grid; grid-template-columns: 7px minmax(0, 1fr); column-gap: 12px; font-family: var(--serif); font-size: calc(var(--text-size) * 1.02); line-height: 1.5; color: var(--agent-ink); }
   .ink .dot { margin-top: 0.62em; }
   .kevin { font-size: calc(var(--text-size) * 0.9); line-height: 1.55; color: var(--ink); padding-left: 19px; }
   .older { border-left: 1px solid var(--rule); padding-left: 12px; margin-left: 2px; }
-  .status { color: var(--ink-faint); font-style: italic; }
+  .status { margin: 0 0 6px; color: var(--ink-faint); font-style: italic; }
   .earlier, .link { font: 12px var(--sans); color: var(--ink-faint); padding: 0; }
   .earlier { display: block; margin: 2px 0 4px 19px; line-height: 16px; }
   .earlier:hover, .link:hover { color: var(--ink); }

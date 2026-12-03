@@ -80,7 +80,7 @@ export function buildPrompt(args: {
 }): string {
   const parts = [
     `<pair mode="${modeOf(args.kind)}"/>`,
-    "You are pair, working with Kevin inside one note in his project. The note is the shared plan; Kevin decides. Be brief and concrete. Your reply is written under the passage it is about, so write plain sentences, not headings or lists.",
+    "You are pair, working with Kevin inside one note in his project. The note is the shared plan; Kevin decides. Be brief and concrete. Your reply is written under the passage it is about, so write plain sentences. Put code examples in fenced code blocks with a language tag.",
     VOICE,
     "Kevin's project folder is your working directory" +
       (args.folder ? ` (${args.folder})` : "") +

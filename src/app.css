@@ -19,6 +19,12 @@
   --ok-soft: rgba(47, 125, 79, 0.08);
   --bad: #b5473a;
   --bad-soft: rgba(181, 71, 58, 0.07);
+  --code-surface: color-mix(in srgb, var(--sidebar) 55%, var(--surface));
+  --syntax-keyword: #8a4b2a;
+  --syntax-string: #3f6f45;
+  --syntax-number: #7a5aa6;
+  --syntax-name: #2f5d8a;
+  --syntax-attribute: #6b5d2f;
   --serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
   --sans: "Inter Tight Variable", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
@@ -31,6 +37,7 @@
     --ink-faint: #8d8a83; --rule: #34322e; --line: #5e5a53; --agent-ink: #d9d5cc; --mark: rgba(201, 162, 39, 0.14);
     --accent: #ef7a5e; --accent-soft: #3a2620; --ok: #7cc39a; --ok-soft: rgba(124, 195, 154, 0.08);
     --bad: #e48a7d; --bad-soft: rgba(228, 138, 125, 0.08); color-scheme: dark;
+    --syntax-keyword: #e0a27c; --syntax-string: #9ccc9f; --syntax-number: #c3a6ea; --syntax-name: #8fb8e0; --syntax-attribute: #d4bd82;
   }
 }
 :root[data-theme="dark"] {
@@ -38,6 +45,7 @@
   --ink-faint: #8d8a83; --rule: #34322e; --line: #5e5a53; --agent-ink: #d9d5cc; --mark: rgba(201, 162, 39, 0.14);
   --accent: #ef7a5e; --accent-soft: #3a2620; --ok: #7cc39a; --ok-soft: rgba(124, 195, 154, 0.08);
   --bad: #e48a7d; --bad-soft: rgba(228, 138, 125, 0.08); color-scheme: dark;
+  --syntax-keyword: #e0a27c; --syntax-string: #9ccc9f; --syntax-number: #c3a6ea; --syntax-name: #8fb8e0; --syntax-attribute: #d4bd82;
 }
 :root[data-size="s"] { --text-size: 15px; }
 :root[data-size="l"] { --text-size: 19px; }
@@ -53,6 +61,13 @@ input, textarea, select { font: inherit; color: inherit; }
 .pill:hover { border-color: var(--ink-faint); }
 .pill.go { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .muted { color: var(--ink-faint); }
+
+.hljs :is(.hljs-keyword, .hljs-built_in, .hljs-type) { color: var(--syntax-keyword); }
+.hljs :is(.hljs-string, .hljs-regexp) { color: var(--syntax-string); }
+.hljs :is(.hljs-number, .hljs-literal) { color: var(--syntax-number); }
+.hljs .hljs-comment { color: var(--ink-faint); font-style: italic; }
+.hljs :is(.hljs-title, .hljs-function, .hljs-name) { color: var(--syntax-name); }
+.hljs :is(.hljs-attr, .hljs-property) { color: var(--syntax-attribute); }
 
 /* pair's presence: a small ink dot that breathes while it works. */
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--agent-ink); display: inline-block; flex: none; }

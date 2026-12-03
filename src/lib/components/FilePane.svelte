@@ -1,6 +1,6 @@
 <script lang="ts">
   /** The file Kevin opened from the tree, read-only beside the note. pair is told it is open. */
-  import hljs from "highlight.js/lib/common";
+  import { highlightCode } from "$lib/highlight-code";
   import { api, type FileText } from "$lib/api";
   import type { CodeReference } from "$lib/code-references";
 
@@ -33,17 +33,7 @@
     return () => { canceled = true; };
   });
 
-  // highlight.js escapes the source it is given, so its output is safe to render as HTML.
-  const html = $derived.by(() => {
-    if (!file || file.binary) return "";
-    const ext = path.split(".").pop() ?? "";
-    const lang = hljs.getLanguage(ext) ? ext : undefined;
-    try {
-      return lang ? hljs.highlight(file.text, { language: lang }).value : hljs.highlightAuto(file.text).value;
-    } catch {
-      return hljs.highlight(file.text, { language: "plaintext" }).value;
-    }
-  });
+  const html = $derived(file && !file.binary ? highlightCode(file.text, path.split(".").pop() ?? "", true) : "");
   const lineCount = $derived(file ? file.text.split("\n").length : 0);
   const lastLine = $derived(file?.text.endsWith("\n") ? lineCount - 1 : file?.text ? lineCount : 0);
   const visibleEnd = $derived(reference && reference.start <= lastLine ? Math.min(reference.end, lastLine) : null);
@@ -107,15 +97,4 @@
   }
   .msg { padding: 14px; margin: 0; font-size: 13px; }
   .bad { color: var(--bad); }
-  /* Quiet token colours that sit on the paper background in both themes. */
-  .src :global(.hljs-keyword), .src :global(.hljs-built_in), .src :global(.hljs-type) { color: #8a4b2a; }
-  .src :global(.hljs-string), .src :global(.hljs-regexp) { color: #3f6f45; }
-  .src :global(.hljs-number), .src :global(.hljs-literal) { color: #7a5aa6; }
-  .src :global(.hljs-comment) { color: var(--ink-faint); font-style: italic; }
-  .src :global(.hljs-title), .src :global(.hljs-function) { color: #2f5d8a; }
-  .src :global(.hljs-attr), .src :global(.hljs-property) { color: #6b5d2f; }
-  :global(:root[data-theme="dark"]) .src :global(.hljs-keyword), :global(:root[data-theme="dark"]) .src :global(.hljs-built_in) { color: #e0a27c; }
-  :global(:root[data-theme="dark"]) .src :global(.hljs-string) { color: #9ccc9f; }
-  :global(:root[data-theme="dark"]) .src :global(.hljs-title) { color: #8fb8e0; }
-  :global(:root[data-theme="dark"]) .src :global(.hljs-number) { color: #c3a6ea; }
 </style>

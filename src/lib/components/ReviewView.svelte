@@ -915,7 +915,7 @@
   .disclosure strong { flex: none; color: var(--ink); font-weight: 550; }
   .chevron { color: var(--ink-soft); }
   .status { flex: none; color: var(--ink-faint); font-size: 10px; }
-  .patch { max-height: 470px; overflow: auto; margin: 0; padding: 8px 0 10px; color: var(--ink-soft); background: color-mix(in srgb, var(--sidebar) 55%, var(--surface)); font-family: var(--mono); font-size: 11px; line-height: 1.65; tab-size: 2; user-select: text; }
+  .patch { max-height: 470px; overflow: auto; margin: 0; padding: 8px 0 10px; color: var(--ink-soft); background: var(--code-surface); font-family: var(--mono); font-size: 11px; line-height: 1.65; tab-size: 2; user-select: text; }
   .patch span { display: block; min-height: 1.65em; padding: 0 12px; white-space: pre; }
   .patch .added { color: var(--ok); background: var(--ok-soft); }
   .patch .removed { color: var(--bad); background: var(--bad-soft); }

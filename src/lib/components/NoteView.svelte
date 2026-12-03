@@ -23,6 +23,7 @@
   import { suggestionGroups, widgetPlacements } from "$lib/editor/extensions";
   import { quoteAt, textIndex } from "$lib/editor/anchors";
   import Exchange from "./Exchange.svelte";
+  import NoteReply from "./NoteReply.svelte";
   import CardView from "./CardView.svelte";
   import type { ExchangeCtx } from "./exchange";
   import type { AskKind } from "$lib/prompts";
@@ -628,7 +629,7 @@
                 <CardView {card} onDecide={(d, o) => session.decideCard(card, d, o)} />
               {/each}
               {#each session.loose as text, i (i)}
-                <div class="loose"><span class="dot"></span><p>{text}</p></div>
+                <div class="loose"><span class="dot"></span><div><NoteReply {text} onOpenReference={onOpenReference} /></div></div>
               {/each}
             </section>
           {/if}
@@ -732,9 +733,8 @@
   .tell input::placeholder { color: var(--ink-faint); opacity: 0.7; }
   .elsewhere { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--rule); }
   .elsewhere h3 { font-size: 12px; font-weight: 500; color: var(--ink-faint); margin: 0 0 12px; }
-  .loose { display: grid; grid-template-columns: 7px 1fr; column-gap: 12px; font-family: var(--serif); color: var(--agent-ink); }
+  .loose { display: grid; grid-template-columns: 7px minmax(0, 1fr); column-gap: 12px; font-family: var(--serif); color: var(--agent-ink); }
   .loose .dot { margin-top: 0.62em; }
-  .loose p { margin: 0 0 10px; white-space: pre-wrap; }
   .menu { position: absolute; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 12px); gap: 2px; padding: 4px; background: var(--ink); color: var(--bg); border-radius: 16px; z-index: 20; box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 20%, transparent); }
   .menu button { padding: 4px 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
   .menu button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
