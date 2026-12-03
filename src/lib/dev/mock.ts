@@ -129,7 +129,7 @@ async function runAsk(message: string) {
   } else if (message.includes("the single most useful nudge")) {
     await tool("read", { path: "src/checkout/sum.ts" });
     await say("Do the rounding rules apply to each price or only to the total?");
-  } else if (message.includes("asked a question")) {
+  } else if (message.includes("asked a question") || message.includes("as his next turn in the note")) {
     await tool("read", { path: "src/checkout/sum.ts" });
     await say("sumPrices takes the first price, then asks itself for the sum of the rest. An empty list returns 0, and the totals add up on the way back.");
   } else if (message.includes("visualize")) {

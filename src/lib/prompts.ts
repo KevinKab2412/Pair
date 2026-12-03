@@ -5,7 +5,7 @@
  */
 import type { Stage } from "$lib/api";
 
-export type AskKind = "passive" | "ask" | "visualize" | "doit" | "inline" | "retry";
+export type AskKind = "passive" | "ask" | "continue" | "visualize" | "doit" | "inline" | "retry";
 
 export type WritingStage = Exclude<Stage, "review">;
 
@@ -30,6 +30,7 @@ const MODE_PROMPT: Record<AskKind, string> = {
   passive:
     "Kevin just paused after writing the passage below. Read it in the context of the note and, if it is about code, the code itself. Only if something is genuinely worth saying (a wrong assumption, a missing case, a sharper question), leave ONE short thread on it with add_thread. Otherwise do nothing and reply with an empty message.",
   ask: "Kevin asked a question about the passage below, or replied in its thread. If it touches code, read the relevant files first. Reply in a few sentences of plain text.",
+  continue: "Kevin sent the passage below as his next turn in the note. Treat his writing as the message. Answer its questions or requests directly within the current stage. If it has no question or request, respond to the substance of what he wrote. Use the earlier note for context and reply in a few sentences of plain text.",
   visualize:
     "Kevin asked you to visualize the passage below. Read the relevant code if it helps, then draw one step-through diagram with add_diagram. Choose the layout that fits (grid, tree, flow, row). Then reply with one sentence.",
   doit: "Kevin selected the passage below and asked you to do it. Carry it out within the current stage's limits; each change is proposed to Kevin. Finish with one or two sentences on what you did and what is left.",
@@ -59,7 +60,7 @@ const ANSWER_DIRECTLY = "Answer directly; do not hold the answer back.";
 
 /** Which asks may only read and leave threads (enforced again by the extension). */
 export function modeOf(kind: AskKind): "thread" | "act" {
-  return kind === "passive" || kind === "ask" ? "thread" : "act";
+  return kind === "passive" || kind === "ask" || kind === "continue" ? "thread" : "act";
 }
 
 /** How many project paths go into each prompt; the agent can list the rest itself. */

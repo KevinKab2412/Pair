@@ -21,6 +21,7 @@ import {
   SuggestChanges,
   ThreadAnchors,
   PassageWidgets,
+  blockEndAt,
   type WidgetHost,
   AGENT_META,
   anchorKey,
@@ -260,6 +261,50 @@ export function passageAnchor(editor: Editor, from: number, to: number): Anchor 
   const ix = textIndex(editor.state.doc);
   const pos = ix.toOffset(from);
   return { quote: quoteAt(ix.text, pos, ix.toOffset(to)), pos };
+}
+
+/** The selection, or note text after the last preceding interaction up to the caret. */
+export function writingPassage(editor: Editor, threads: Thread[]): { text: string; anchor: Anchor } | null {
+  const { doc, selection } = editor.state;
+  if (!selection.empty) {
+    const passage = passageRange(editor, true);
+    return passage && { text: passage.text, anchor: passageAnchor(editor, passage.from, passage.to) };
+  }
+
+  const caret = selection.head;
+  const ix = textIndex(doc);
+  const anchors = new Map(liveAnchors(editor).map((anchor) => [anchor.id, anchor]));
+  let start = 0;
+
+  for (const thread of threads) {
+    const live = anchors.get(thread.id);
+    if (thread.detached || live?.detached) continue;
+    let end = live?.to;
+    if (end === undefined && thread.resolved) {
+      const offset = resolveQuote(ix.text, thread.anchor.quote, thread.anchor.pos);
+      if (offset !== null) end = ix.toPos(offset + thread.anchor.quote.exact.length);
+    }
+    if (end === undefined || end > caret) continue;
+
+    // The reply sits below its block. Within that same block, use the end of its quote
+    // so writing appended to the paragraph can be sent on its own.
+    const afterBlock = blockEndAt(doc, end);
+    start = Math.max(start, afterBlock <= caret ? afterBlock : end);
+  }
+
+  doc.nodesBetween(0, caret, (node, pos) => {
+    if (node.type.name === "pairReply" || node.type.name === "pairDiagram") {
+      start = Math.max(start, pos + node.nodeSize);
+    }
+    return !node.isTextblock;
+  });
+
+  const offset = ix.toOffset(start);
+  const excerpt = ix.text.slice(offset, ix.toOffset(caret));
+  const text = excerpt.trim();
+  if (!text) return null;
+  const pos = offset + excerpt.length - excerpt.trimStart().length;
+  return { text, anchor: { quote: quoteAt(ix.text, pos, pos + text.length), pos } };
 }
 
 /** Builds a thread from a quote the agent sent; null when the passage is not in the note. */

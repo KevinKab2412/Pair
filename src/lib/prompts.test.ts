@@ -5,6 +5,7 @@ import { readHeader } from "$pi/policy";
 test("thread-only asks are marked so the extension blocks changes", () => {
   expect(modeOf("passive")).toBe("thread");
   expect(modeOf("ask")).toBe("thread");
+  expect(modeOf("continue")).toBe("thread");
   expect(modeOf("doit")).toBe("act");
   expect(modeOf("inline")).toBe("act");
 });
@@ -64,6 +65,19 @@ test("Ask Pair gives a nudge when submitted with only a passage", () => {
   expect(text).toContain("<selection>\nUse a loop.\n</selection>");
   expect(text).not.toContain("<request>");
   expect(text).not.toContain("Answer directly");
+});
+
+test("the writing shortcut treats the passage as the message and asks for a direct reply", () => {
+  const p = buildPrompt({
+    kind: "continue", stage: "think", tell: "", note: "Earlier context.\n\nHow would a form work?",
+    noteName: "n", selection: "How would a form work?",
+  });
+  const { mode, text } = readHeader(p);
+  expect(mode).toBe("thread");
+  expect(text).toContain("Treat his writing as the message");
+  expect(text).toContain("Answer its questions or requests directly");
+  expect(text).toContain("<selection>\nHow would a form work?\n</selection>");
+  expect(text).not.toContain("the single most useful nudge");
 });
 
 test("inline requests keep their stage-specific guidance", () => {

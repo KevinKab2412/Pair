@@ -18,6 +18,7 @@
     passageRange,
     setActiveThread,
     setThreads,
+    writingPassage,
   } from "$lib/editor/note";
   import { suggestionGroups, widgetPlacements } from "$lib/editor/extensions";
   import { quoteAt, textIndex } from "$lib/editor/anchors";
@@ -75,6 +76,7 @@
   let justMyWords = $state(false);
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+  let sendingWriting = false;
   let deleting = false;
   let disposed = false;
   let sidecarSaving: Promise<void> = Promise.resolve();
@@ -288,7 +290,7 @@
     menu = null;
   }
 
-  async function sendPassage(kind: Extract<AskKind, "ask" | "visualize" | "doit">, passage: Passage, request?: string) {
+  async function sendPassage(kind: Extract<AskKind, "ask" | "continue" | "visualize" | "doit">, passage: Passage, request?: string) {
     const e = ed();
     if (!e || deleting || !passage.anchor.quote.exact.trim()) return;
     const thread: Thread = {
@@ -303,7 +305,28 @@
     active = thread.id;
     await saveSidecar();
     if (deleting || disposed) return;
-    await session.ask(kind, { request, threadId: thread.id, selection: { text: passage.text, quote: passage.anchor.quote } });
+    const sent = await session.ask(kind, { request, threadId: thread.id, selection: { text: passage.text, quote: passage.anchor.quote } });
+    if (kind === "continue" && !sent && !deleting && !disposed) {
+      note.sidecar.threads = note.sidecar.threads.filter((t) => t.id !== thread.id);
+      if (active === thread.id) active = null;
+      setThreads(e, note.sidecar.threads);
+      await saveSidecar();
+    }
+  }
+
+  async function sendWriting(e: Editor) {
+    if (sendingWriting || deleting || disposed) return;
+    const interactions = note.sidecar.threads.filter((t) => t.messages.length || session.workingOn(t.id));
+    const passage = writingPassage(e, interactions);
+    if (!passage) return;
+    clearTimeout(pauseTimer);
+    closeMenu();
+    sendingWriting = true;
+    try {
+      await sendPassage("continue", passage);
+    } finally {
+      sendingWriting = false;
+    }
   }
 
   function submitAsk(event: SubmitEvent) {
@@ -411,11 +434,14 @@
     editor = createEditor({
       ...editorOptions(note.markdown, {
         editorProps: {
-          attributes: { class: "note-body", spellcheck: "true" },
+          attributes: { class: "note-body", spellcheck: "true", "aria-keyshortcuts": "Meta+Enter Control+Enter" },
           handleKeyDown: (_view, event) => {
             const e = ed();
             if (!e || event.key !== "Enter" || event.isComposing) return false;
-            if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) return openAsk();
+            if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+              if (!event.repeat) void sendWriting(e);
+              return true;
+            }
             return inlineAsk(e);
           },
         },
@@ -542,7 +568,7 @@
       </div>
       <div class="right">
         {#if thinks || !settings.ask_requires_selection}
-          <button class="ask-pair" title="Ask about the current passage (⌘↵)" aria-keyshortcuts="Meta+Enter Control+Enter"
+          <button class="ask-pair" title="Ask about the current passage"
             disabled={!canAsk} onmousedown={(e) => e.preventDefault()} onclick={openAsk}>Ask Pair</button>
         {/if}
         {#if session.running || session.queued}<button class="quiet" onclick={() => session.stop()}>Stop</button>{/if}

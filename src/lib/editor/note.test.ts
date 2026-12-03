@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { Editor } from "@tiptap/core";
-import { accept, headless, liveAnchors, markdownOf, passageAnchor, passageRange, proposalAnchors, proposeBlock, proposeEdit, refreshQuotes, reject, restoreProposal, setThreads, threadForQuote } from "./note";
+import { accept, headless, liveAnchors, markdownOf, passageAnchor, passageRange, proposalAnchors, proposeBlock, proposeEdit, refreshQuotes, reject, restoreProposal, setThreads, threadForQuote, writingPassage } from "./note";
 import { quoteAt, resolveQuote, textIndex } from "./anchors";
 import { suggestionGroups, widgetPlacements } from "./extensions";
 import type { Proposal, Thread } from "$lib/api";
@@ -62,6 +62,62 @@ describe("Ask Pair passages", () => {
   test("does not send an empty paragraph", () => {
     ed = headless("");
     expect(passageRange(ed, false)).toBeNull();
+  });
+});
+
+describe("writing sent with the shortcut", () => {
+  test("starts at the latest preceding reply in page order and stops at the caret", () => {
+    ed = headless("Older discussion.\n\nPrevious question.\n\nNew context.\n\nHow would this work? Leave this out.\n\nLater discussion.");
+    const reply = (id: string, exact: string) => threadForQuote(ed, id, { exact, prefix: "", suffix: "" }, "A reply.")!;
+    const threads = [reply("before", "Previous question"), reply("after", "Later discussion"), reply("older", "Older discussion")];
+    setThreads(ed, threads);
+    const ix = textIndex(ed.state.doc);
+    ed.commands.setTextSelection(ix.toPos(ix.text.indexOf(" Leave this")));
+
+    const passage = writingPassage(ed, threads)!;
+    expect(passage.text).toBe("New context.\nHow would this work?");
+    expect(passage.anchor.quote.exact).toBe(passage.text);
+    expect(passage.anchor.pos).toBe(ix.text.indexOf("New context."));
+  });
+
+  test("uses the start of the note before the first reply and honors highlighted text", () => {
+    ed = headless("Some context.\n\nThe question.");
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+    expect(writingPassage(ed, [])?.text).toBe("Some context.\nThe question.");
+    const ix = textIndex(ed.state.doc);
+    ed.commands.setTextSelection({ from: ix.toPos(5), to: ix.toPos(12) });
+    expect(writingPassage(ed, [])?.text).toBe("context");
+  });
+
+  test("does not resend an answered paragraph and can send new writing in that paragraph", () => {
+    ed = headless("My question.");
+    const exact = "My question.";
+    const t = threadForQuote(ed, "t", { exact, prefix: "", suffix: "" }, "A reply.")!;
+    setThreads(ed, [t]);
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+    expect(writingPassage(ed, [t])).toBeNull();
+
+    ed.commands.insertContent(" One more question.");
+    expect(writingPassage(ed, [t])?.text).toBe("One more question.");
+  });
+
+  test("uses a saved inline reply and can send from an empty line after the writing", () => {
+    ed = headless("Old writing.\n\n\`\`\`pair-reply\nA saved reply.\n\`\`\`\n\nFresh writing.");
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+    ed.commands.splitBlock();
+    const passage = writingPassage(ed, [])!;
+    expect(passage.text).toBe("Fresh writing.");
+    expect(passage.anchor.quote.exact).toBe("Fresh writing.");
+  });
+
+  test("counts a resolved reply with a surviving quote and skips a detached reply", () => {
+    ed = headless("Older writing.\n\nAlready answered.\n\nNew writing.");
+    const t = threadForQuote(ed, "resolved", { exact: "Already answered.", prefix: "", suffix: "" }, "A reply.")!;
+    const detached = threadForQuote(ed, "detached", { exact: "New writing.", prefix: "", suffix: "" }, "An old reply.")!;
+    const threads = [{ ...t, resolved: true }, { ...detached, detached: true }];
+    setThreads(ed, threads);
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+    expect(writingPassage(ed, threads)?.text).toBe("New writing.");
   });
 });
 

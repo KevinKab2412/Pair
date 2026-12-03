@@ -124,7 +124,7 @@ export class NoteSession {
   async ask(kind: AskKind, opts: { request?: string; selection?: { text: string; quote: TextQuote }; threadId?: string } = {}) {
     const ed = this.editor();
     const note = this.note();
-    if (!ed) return;
+    if (!ed) return false;
     const message = buildPrompt({
       kind,
       stage: note.sidecar.stage,
@@ -135,7 +135,7 @@ export class NoteSession {
       selection: opts.selection?.text,
       request: opts.request,
     });
-    await this.enqueue({ kind, message, threadId: opts.threadId, quote: opts.selection?.quote, display: opts.request ?? opts.selection?.text ?? "" });
+    return this.enqueue({ kind, message, threadId: opts.threadId, quote: opts.selection?.quote, display: opts.request ?? opts.selection?.text ?? "" });
   }
 
   get canRetry() {
@@ -149,9 +149,11 @@ export class NoteSession {
     try {
       const r = await this.transport.ask(ctx.message);
       if (r === "queued") this.queued = this.pendingTasks.length - (this.running ? 0 : 1);
+      return true;
     } catch (e) {
       this.pendingTasks = this.pendingTasks.filter((t) => t !== ctx);
       this.error = String(e);
+      return false;
     }
   }
 
@@ -243,7 +245,7 @@ export class NoteSession {
     const id = ctx.threadId;
     if (id) {
       // An interrupted Ask can restart in the same thread even if it had no question or reply.
-      if (!text && this.crash && ctx.kind === "ask") return;
+      if (!text && this.crash && (ctx.kind === "ask" || ctx.kind === "continue")) return;
       // Drop a thread that settled without any message so no empty hook is left under the passage.
       this.onThreads((ts) =>
         ts
