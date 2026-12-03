@@ -260,9 +260,15 @@
 
   function onSelection() {
     const e = ed();
-    if (!e || menu?.ask || menuSuppressed) return;
+    if (!e || thinks || menu?.ask || menuSuppressed) return;
     const range = passageRange(e, true);
     menu = range ? menuPosition(e, range.from, range.to) : null;
+  }
+
+  function toggleThinking() {
+    thinks = !thinks;
+    if (!thinks) onSelection();
+    else if (!menu?.ask) menu = null;
   }
 
   function openAsk(): boolean {
@@ -525,7 +531,7 @@
         {#if session.running && session.activity}<span class="status">{session.activity.status}…</span>{/if}
         {#if session.queued}<span class="status">{session.queued} waiting</span>{/if}
       </span>
-      <button class="quiet" title="Thinks with you: pair reads along after you pause. When you ask: it waits to be asked." onclick={() => (thinks = !thinks)}>
+      <button class="quiet" title="Thinks with you: pair reads along after you pause. When you ask: it waits to be asked." onclick={toggleThinking}>
         {thinks ? "Thinks with you" : "When you ask"} <span class="chev">⌄</span>
       </button>
       <div class="stages" role="tablist" aria-label="Stage">
@@ -535,7 +541,7 @@
         {/each}
       </div>
       <div class="right">
-        {#if !settings.ask_requires_selection}
+        {#if thinks || !settings.ask_requires_selection}
           <button class="ask-pair" title="Ask about the current passage (⌘↵)" aria-keyshortcuts="Meta+Enter Control+Enter"
             disabled={!canAsk} onmousedown={(e) => e.preventDefault()} onclick={openAsk}>Ask Pair</button>
         {/if}
